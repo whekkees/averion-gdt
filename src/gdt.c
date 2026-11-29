@@ -9,8 +9,19 @@
 #define AVERION_USER_DATA 0xF2
 #define AVERION_FLAGS 0xC0
 
+#define AVERION_GDT_ENTRIES 6
+#define AVERION_TSS_ENTRY 5
+#define AVERION_KERNEL_DATA_SELECTOR 0x10
+#define AVERION_KERNEL_STACK_SIZE 4096
+
+#define AVERION_TSS_ACCESS 0x89
+#define AVERION_TSS_FLAGS 0x00
+#define AVERION_TSS_LIMIT (sizeof(struct tss) - 1)
+
 static struct gdt_ptr_table gdt_ptr;
-static struct gdt_entry_table gdt_entries[5];
+static struct gdt_entry_table gdt_entries[AVERION_GDT_ENTRIES];
+static struct tss tss;
+static uint8_t kernel_stack[AVERION_KERNEL_STACK_SIZE];
 
 /*
 1001 - 9
@@ -19,9 +30,20 @@ static struct gdt_entry_table gdt_entries[5];
 
 void gdt_flush(uint32_t ptr);
 
+void tss_init(void)
+{
+    tss.esp0 = (uint32_t)(uintptr_t)&kernel_stack[AVERION_KERNEL_STACK_SIZE];
+    tss.ss0 = AVERION_KERNEL_DATA_SELECTOR;
+
+    tss.iomap_base = sizeof(struct tss);
+
+    set_gdt_data(AVERION_TSS_ENTRY, (uint32_t)(uintptr_t)&tss, AVERION_TSS_LIMIT,
+                 AVERION_TSS_ACCESS, AVERION_TSS_FLAGS);
+}
+
 void gdt_init(void)
 {
-    gdt_ptr.limit = (sizeof(struct gdt_entry_table) * 5) - 1;
+    gdt_ptr.limit = (sizeof(struct gdt_entry_table) * AVERION_GDT_ENTRIES) - 1;
     gdt_ptr.base = (uint32_t)(uintptr_t)&gdt_entries[0];
 
     set_gdt_data(0,0,0,0,0); // null code 
@@ -30,11 +52,20 @@ void gdt_init(void)
     set_gdt_data(3,0, AVERION_MASK_20BIT, AVERION_USER_CODE, AVERION_FLAGS); // user code 
     set_gdt_data(4,0, AVERION_MASK_20BIT, AVERION_USER_DATA, AVERION_FLAGS); // user data
 
+    tss_init();
+
     gdt_flush((uint32_t)(uintptr_t)&gdt_ptr);
+
+    tss_flush();
+}
+
+void gdt_set_kernel_stack(uint32_t stack)
+{
+    tss.esp0 = stack;
 }
 
 void set_gdt_data(uint8_t num, uint32_t base, uint32_t limit, uint8_t access, uint8_t flags) {
-    if (num >= 5) {
+    if (num >= AVERION_GDT_ENTRIES) {
         return;
     }
     gdt_entries[num].base_low = (base & AVERION_MASK_16BIT);
