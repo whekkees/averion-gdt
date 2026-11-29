@@ -6,6 +6,7 @@ A simple Global Descriptor Table (GDT) implementation for 32-bit x86 operating s
 
 - Kernel code and data segments (Ring 0)
 - User code and data segments (Ring 3)
+- Task State Segment with a switchable kernel stack
 - GDT initialization in C
 - GDT loading in x86 Assembly
 
